@@ -1,0 +1,31 @@
+{
+  "chibi": {
+    "model": "https://huggingface.co/konapieces/FlatpieceCore",
+    "variant": "A1400",
+    "filename": "chibi/FlatpieceCore_A1400.fp16.safetensors",
+    "sha256": "4ba74851cd37ca68f80c055195b959c0d3463e13ce07a8e26141a462993dca1f",
+    "license": "CreativeML OpenRAIL-M",
+    "download_url": "https://huggingface.co/konapieces/FlatpieceCore/resolve/main/models/A1400/FlatpieceCore_A1400.fp16.safetensors"
+  },
+  "image_checker": {
+    "model": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+    "filename": "chibi/config/safety_checker/model.fp16.safetensors",
+    "sha256": "08902f19b1cfebd7c989f152fc0507bef6898c706a91d666509383122324b511",
+    "download_url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/safety_checker/model.fp16.safetensors"
+  },
+  "segmentation": {
+    "project": "https://github.com/SkyTNT/anime-segmentation",
+    "model": "https://huggingface.co/skytnt/anime-seg",
+    "filename": "isnetis.onnx",
+    "sha256": "f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99",
+    "download_url": "https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx"
+  },
+  "eyes": {
+    "project": "https://github.com/deepghs/imgutils",
+    "model": "https://huggingface.co/deepghs/anime_eye_detection",
+    "variant": "eye_detect_v1.0_s",
+    "filename": "eyes.onnx",
+    "sha256": "7c5f0259103cc407e2a0f0b047a51271246b9525d27920315295a54367c5c583",
+    "download_url": "https://huggingface.co/deepghs/anime_eye_detection/resolve/main/eye_detect_v1.0_s/model.onnx"
+  }
+}
