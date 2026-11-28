@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
@@ -49,6 +49,35 @@ internal static class CustomSkinStore
             }
         }
         return skins;
+    }
+
+    public static bool CanDelete(PetSkin skin)
+    {
+        Guid key;
+        return skin != null && skin.Id != null && skin.Id.StartsWith("custom:", StringComparison.Ordinal) &&
+            Guid.TryParseExact(skin.Id.Substring(7), "N", out key);
+    }
+
+    public static void Delete(PetSkin skin)
+    {
+        if (!CanDelete(skin)) throw new ArgumentException("只能删除已保存的自定义皮肤。");
+        string stem = Path.Combine(Folder, skin.Id.Substring(7));
+        string backup = Path.Combine(Folder, ".deleted", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(backup);
+        string xml = stem + ".xml", png = stem + ".png";
+        string savedXml = Path.Combine(backup, "skin.xml");
+        bool moved = false;
+        try
+        {
+            File.Move(xml, savedXml);
+            moved = true;
+            if (File.Exists(png)) File.Move(png, Path.Combine(backup, "skin.png"));
+        }
+        catch
+        {
+            if (moved) File.Move(savedXml, xml);
+            throw;
+        }
     }
 
     public static void Save(PetSkin skin)
