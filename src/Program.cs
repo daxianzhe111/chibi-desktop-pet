@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.Threading;
@@ -82,6 +82,10 @@ internal sealed class PetWindow : Window
         menu.Items.Add(skinMenu);
         AddItem(menu.Items, "自定义皮肤…", OpenEditor);
         AddItem(menu.Items, "修改名字…", RenamePet);
+        var deleteSkin = new MenuItem { Header = "删除当前自定义皮肤…", IsEnabled = false };
+        deleteSkin.Click += (_, __) => DeleteCurrentSkin();
+        menu.Items.Add(deleteSkin);
+        menu.Opened += (_, __) => deleteSkin.IsEnabled = CustomSkinStore.CanDelete(sprite.Skin);
         var sizes = new MenuItem { Header = "大小" };
         AddItem(sizes.Items, "迷你", () => ResizePet(84));
         AddItem(sizes.Items, "小（默认）", () => ResizePet(112));
@@ -106,6 +110,32 @@ internal sealed class PetWindow : Window
         MouseMove += MoveDrag;
         MouseLeftButtonUp += EndDrag;
         LostMouseCapture += (_, __) => dragging = false;
+    }
+
+    private void DeleteCurrentSkin()
+    {
+        PetSkin skin = sprite.Skin;
+        if (!CustomSkinStore.CanDelete(skin)) return;
+        if (MessageBox.Show(this, "确定删除自定义皮肤“" + PetName.Load(skin) + "”？",
+            "删除自定义皮肤", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            CustomSkinStore.Delete(skin);
+        }
+        catch (Exception ex)
+        {
+            if (!(ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is ArgumentException)) throw;
+            MessageBox.Show(this, "删除失败，皮肤已保留。\n" + ex.Message, "删除自定义皮肤",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        skins.Remove(skin);
+        sprite.Skin = PetSkin.Choices[0];
+        UpdateName();
+        skinMenu = CreateSkinMenu();
+        ContextMenu.Items[0] = skinMenu;
+        Animate();
     }
 
     private void RenamePet()
