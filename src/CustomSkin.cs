@@ -120,6 +120,7 @@ internal static class CustomSkinStore
 internal sealed class ImportResult
 {
     public BitmapSource Image;
+    public BitmapSource CompletedImage;
     public Point Left;
     public Point Right;
     public double Radius;
