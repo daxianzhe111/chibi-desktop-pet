@@ -124,7 +124,7 @@ def iris_region(image, box):
     return [x + w*0.5, y + h*0.57, w*0.27, h*0.36]
 
 
-def process(input_path, output, remove, chibi=False, strength=0.65):
+def process(input_path, output, remove, chibi=False, strength=0.30):
     output.mkdir(parents=True, exist_ok=True)
     def progress(message):
         (output / "progress.txt").write_text(message, encoding="utf-8")
@@ -193,7 +193,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--keep-background", action="store_true")
     parser.add_argument("--chibi", action="store_true")
-    parser.add_argument("--strength", type=float, default=0.65)
+    parser.add_argument("--strength", type=float, default=0.30)
     args = parser.parse_args()
     try:
         args.output.mkdir(parents=True, exist_ok=True)
