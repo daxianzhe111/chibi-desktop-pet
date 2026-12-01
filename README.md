@@ -44,3 +44,19 @@ Python 依赖清单采用 Diffusers 0.43.0 和 Transformers 5.24.1。它们替�
 本地 Q 版重绘使用 FlatpieceCore A1400，人物分割使用 Anime Segmentation，双眼定位使用 Anime Eye Detection。来源、文件名与校验值记录在模型清单。[FlatpieceCore](https://huggingface.co/konapieces/FlatpieceCore) · [Anime Segmentation](https://huggingface.co/skytnt/anime-seg) · [Anime Eye Detection](https://huggingface.co/deepghs/anime_eye_detection)
 
 源码目录为 src，Build.ps1 负责基础桌宠编译，scripts/Setup-AI.ps1 负责可选 AI 环境安装，scripts/download_models.py 负责模型下载与校验。
+
+## 人物补全与参考图约束（实验功能）
+
+在自定义皮肤窗口先选择原图完整程度：“完整人物”不补全，“半身人物”补下半身，“只有头像”补身体。当前仅支持向下补全，不修复缺失头顶或左右身体。可以填写缺失服装的英文描述。补全阶段只生成下方遮罩区域，已有上方区域会从输入画布复制回来；边界附近会融合。第二步可选择转换 Q 版，参考图约束通过 IP-Adapter Plus 引导角色特征，不能保证服装、脸和体型完全一致。缺失部分本来不可见，只能推测。
+
+原有模型用于局部补绘，不是专门训练的扩图模型；复杂姿势、头像转全身仍可能出现接缝、比例或肢体问题。点击“查看第一步补全结果”可检查转 Q 版前的中间结果。生成结果由图像检查器检查，失败时不会保存为皮肤。
+
+参考图功能需另行安装约 2.63 GB 权重。运行基础 AI 安装后，在自定义皮肤窗口点击“安装参考图组件”，联网下载官方发布的 Safetensors 文件并校验 SHA-256。也可以运行：
+
+```powershell
+.\dist\ai-runtime\Scripts\python.exe .\dist\setup_reference.py
+```
+
+完成后勾选“参考原角色”并点击“重新智能识别”。也可以关闭参考图约束，单独尝试现有模型的补全。8 GB 显存设备会在提取参考特征后释放视觉编码器，补全和 Q 版转换按顺序执行。模型未下载时，程序会提示缺少组件；不会静默降级为无参考生成。
+
+IP-Adapter 源自 [Tencent AI Lab 的 IP-Adapter](https://github.com/tencent-ailab/IP-Adapter)，发布权重来自 [h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)，采用 Apache-2.0。额外文件清单在 `models/REFERENCE-SOURCES.json`。联网权限受限的环境需要由用户在本机运行安装入口。尚未在本环境验证参考图权重的完整推理效果。本机无参考的补全测试跑到图像检查阶段，但测试样例未通过检查，尚无验证成功的补全成品，应视为实验功能。
