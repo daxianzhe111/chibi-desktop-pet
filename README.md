@@ -45,7 +45,30 @@ Python 依赖清单采用 Diffusers 0.43.0 和 Transformers 5.24.1。它们替�
 
 源码目录为 src，Build.ps1 负责基础桌宠编译，scripts/Setup-AI.ps1 负责可选 AI 环境安装，scripts/download_models.py 负责模型下载与校验。
 
-## 人物补全与参考图约束（实验功能）
+
+## 在软件中使用 GPT 生成皮肤
+
+右键桌宠 → 自定义皮肤 → 将“生成方式”改为“GPT 生成” → 填写自己的 OpenAI API Key → 选择图片、原图完整程度和画质 → 点击“GPT 生成（上传图片并计费）”。生成完成后预览，必要时手动校准双眼，最后点击“保存并使用”。选择图片、修改设置和预览不会自动调用付费 API；再次点击生成会发起新的计费请求。
+
+图片和补充描述会发送到官方 `https://api.openai.com/v1/images/edits`。默认图像模型为 `gpt-image-2.5-sunburst`，可选择 `gpt-image-2.5-flare` 或 `gpt-image-1.5`，默认标准画质，每次请求一张透明背景 PNG。`gpt-image-1.5` 使用高输入保真度。真实访问权限和价格以 OpenAI 控制台为准；ChatGPT 订阅和 API 单独计费。程序没有内置共享 Key，也不读取聊天登录状态。
+
+默认仅在当前窗口使用 Key；勾选“在本机加密保存 API Key”后，使用 Windows DPAPI 当前用户加密，保存于 `%LOCALAPPDATA%/ChibiDesktopPet/gpt-settings.xml`。取消勾选并保存设置可移除保存的密钥。Key 通过子进程环境传递，不放在命令行、皮肤或项目文件中。加密用于本机保存，不能防止同一用户权限下的恶意程序读取。
+
+GPT 模式不运行本地扩散模型，不需要 CUDA 或下载 IP-Adapter。生成后自动保留原始结果到程序旁的 `generated/`；该目录由 Git 排除。眼睛识别仍在本地进行；模型缺失或识别失败时可以手动校准。请求错误、超时均不自动重试，以免重复计费。网络中断或关闭窗口时，服务器可能仍处理请求并计费；先检查 API 控制台，再决定是否重新生成。
+
+已有完整 AI 环境的用户无需重新安装。仅使用 GPT 的新用户可安装较小的本地识别环境：
+
+```powershell
+.\Build.ps1
+.\scripts\Setup-GPT.ps1
+.\dist\ChibiDesktopPet.exe
+```
+
+该安装只包含图像处理和 ONNX 运行库，并默认下载约 44 MB 的眼睛模型；不下载本地重绘权重。可使用 `-SkipEyeModel` 跳过下载并手动定位眼睛。
+
+实现依据：[OpenAI 图像生成说明](https://developers.openai.com/api/docs/guides/image-generation)、[图像编辑接口](https://developers.openai.com/api/reference/python/resources/images/methods/edit)。模拟请求、错误处理和结果保留测试：`dist/ai-runtime/Scripts/python.exe tests/test_gpt.py`。开发环境没有使用真实 API Key 发起付费请求，因此真实账号权限、联网和生成效果需由用户首次调用确认。
+
+## 本地人物补全与参考图约束（实验功能）
 
 在自定义皮肤窗口先选择原图完整程度：“完整人物”不补全，“半身人物”补下半身，“只有头像”补身体。当前仅支持向下补全，不修复缺失头顶或左右身体。可以填写缺失服装的英文描述。补全阶段只生成下方遮罩区域，已有上方区域会从输入画布复制回来；边界附近会融合。第二步可选择转换 Q 版，参考图约束通过 IP-Adapter Plus 引导角色特征，不能保证服装、脸和体型完全一致。缺失部分本来不可见，只能推测。
 
