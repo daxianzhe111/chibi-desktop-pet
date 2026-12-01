@@ -1,0 +1,14 @@
+{
+  "ip-adapter-plus_sd15.safetensors": {
+    "filename": "reference/ip-adapter-plus_sd15.safetensors",
+    "download_url": "https://huggingface.co/h94/IP-Adapter/resolve/main/models/ip-adapter-plus_sd15.safetensors",
+    "sha256": "a1c250be40455cc61a43da1201ec3f1edaea71214865fb47f57927e06cbe4996",
+    "license": "Apache-2.0"
+  },
+  "image_encoder/model.safetensors": {
+    "filename": "reference/image_encoder/model.safetensors",
+    "download_url": "https://huggingface.co/h94/IP-Adapter/resolve/main/models/image_encoder/model.safetensors",
+    "sha256": "6ca9667da1ca9e0b0f75e46bb030f7e011f44f86cbfb8d5a36590fcd7507b030",
+    "license": "Apache-2.0"
+  }
+}
