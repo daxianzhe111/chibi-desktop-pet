@@ -11,6 +11,14 @@ using Microsoft.Win32;
 internal sealed class SkinEditor : Window
 {
     private readonly Action<PetSkin> apply;
+    private readonly GptSettings gptSettings = GptSettings.Load();
+    private readonly ComboBox provider = new ComboBox { SelectedIndex = 0 };
+    private readonly PasswordBox apiKey = new PasswordBox { Margin = new Thickness(0, 0, 0, 6) };
+    private readonly ComboBox gptModel = new ComboBox();
+    private readonly ComboBox gptQuality = new ComboBox();
+    private readonly CheckBox rememberKey = new CheckBox { Content = "在本机加密保存 API Key" };
+    private readonly Button generateButton = new Button { Content = "重新智能识别", Height = 34, Margin = new Thickness(0, 8, 0, 16) };
+    private bool GptMode { get { return provider.SelectedIndex == 1; } }
     private readonly TextBox name = new TextBox { Text = "我的皮肤", Margin = new Thickness(0, 6, 0, 12) };
     private readonly CheckBox background = new CheckBox { Content = "AI 识别主体并去背景", IsChecked = true };
     private readonly CheckBox chibi = new CheckBox { Content = "启用 Q 版重绘（会改变角色细节）", IsChecked = false,
@@ -21,7 +29,7 @@ internal sealed class SkinEditor : Window
     private readonly CheckBox reference = new CheckBox { Content = "参考原角色（需安装参考图组件）", IsChecked = true };
     private readonly Slider referenceStrength = new Slider { Minimum = 0.1, Maximum = 1.0, Value = 0.65,
         ToolTip = "越大越强调原图特征；过大可能限制 Q 版变化。" };
-    private readonly TextBox details = new TextBox { MaxLength = 300, ToolTip = "可填英文服装描述，例如 blue dress, black shoes；只用于推测缺失部分和重绘。" };
+    private readonly TextBox details = new TextBox { MaxLength = 300, ToolTip = "GPT 支持中文，例如：保留蓝发和女仆装，补全鞋子；本地模型建议使用英文。" };
     private readonly CheckBox eyes = new CheckBox { Content = "眼睛跟随鼠标与眨眼", IsChecked = true };
     private readonly Slider radius = new Slider { Minimum = 1, Maximum = 70, Value = 15 };
     private readonly TextBlock status = new TextBlock { Text = "选择或拖入一张角色图片开始。", TextWrapping = TextWrapping.Wrap };
@@ -49,7 +57,7 @@ internal sealed class SkinEditor : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = new SolidColorBrush(Color.FromRgb(246, 247, 251));
         AllowDrop = true;
-        var root = new Grid { Margin = new Thickness(24) };
+        var root = new Grid { Margin = new Thickness(24), Background = Background };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -58,7 +66,7 @@ internal sealed class SkinEditor : Window
         heading.Children.Add(new TextBlock { Text = "把喜欢的角色带到桌面", FontSize = 23, FontWeight = FontWeights.SemiBold });
         heading.Children.Add(new TextBlock
         {
-            Text = "先选择是否补全身体，再决定是否转换 Q 版。补全阶段保护已有区域；缺失服装只能推测。",
+            Text = "选择 GPT 生成或本地处理。GPT 可参考原角色补全身体并转为 Q 版，再预览眼睛跟随效果。",
             Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap
         });
         Grid.SetColumnSpan(heading, 2);
@@ -84,39 +92,72 @@ internal sealed class SkinEditor : Window
             var dialog = new OpenFileDialog { Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif|所有文件|*.*" };
             if (dialog.ShowDialog(this) == true) LoadImage(dialog.FileName);
         };
+        Label(panel, "生成方式", 0);
+        provider.Items.Add("本地处理 / 本地模型");
+        provider.Items.Add("GPT 生成（联网，API 单独计费）");
+        panel.Children.Add(provider);
+        var gptPanel = new StackPanel { Visibility = Visibility.Collapsed };
+        Label(gptPanel, "OpenAI API Key", 8);
+        apiKey.Password = gptSettings.Key;
+        gptPanel.Children.Add(apiKey);
+        rememberKey.IsChecked = gptSettings.Remember;
+        gptPanel.Children.Add(rememberKey);
+        Label(gptPanel, "图像模型", 8);
+        foreach (string model in GptSettings.Models) gptModel.Items.Add(model);
+        gptModel.SelectedIndex = Math.Max(0, Array.IndexOf(GptSettings.Models, gptSettings.Model));
+        gptPanel.Children.Add(gptModel);
+        Label(gptPanel, "生成画质（越高通常费用越高）", 8);
+        gptQuality.Items.Add("低（low）"); gptQuality.Items.Add("标准（medium）"); gptQuality.Items.Add("高（high）");
+        gptQuality.SelectedIndex = gptSettings.Quality == "low" ? 0 : gptSettings.Quality == "high" ? 2 : 1;
+        gptPanel.Children.Add(gptQuality);
+        var saveSettings = new Button { Content = "保存 GPT 设置", Margin = new Thickness(0, 6, 0, 6) };
+        saveSettings.Click += (_, __) => { try { ReadGptSettings(); gptSettings.Save(); status.Text = "GPT 设置已保存。取消勾选加密保存后再次保存，可移除已存密钥。"; } catch (Exception) { status.Text = "无法保存 GPT 设置，请检查本机文件权限。"; } };
+        gptPanel.Children.Add(saveSettings);
+        gptPanel.Children.Add(new TextBlock { Text = "点击 GPT 生成会把当前图片和补充描述发送给 OpenAI，并使用你的 API 额度。ChatGPT 订阅与 API 分开计费。每次仅请求一张，不自动重试。关闭窗口不保证取消服务器计费。",
+            TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(gptPanel);
         panel.Children.Add(choose);
         Label(panel, "皮肤名称", 16);
         panel.Children.Add(name);
-        Label(panel, "第一步：人物补全（实验）", 8);
+        Label(panel, "原图完整程度", 8);
         completion.Items.Add("完整人物：不补全");
         completion.Items.Add("半身人物：补全下半身");
         completion.Items.Add("只有头像：补全身体");
         panel.Children.Add(completion);
-        Label(panel, "缺失服装描述（选填，英文）", 0);
+        Label(panel, "补充描述（GPT 支持中文）", 0);
         panel.Children.Add(details);
-        Label(panel, "第二步：Q 版转换（可选）", 8);
-        panel.Children.Add(chibi);
-        Label(panel, "Q 版重绘强度", 0);
-        panel.Children.Add(strength);
+        var localPanel = new StackPanel();
+        Label(localPanel, "本地 Q 版转换 / 补全（实验）", 8);
+        localPanel.Children.Add(chibi);
+        Label(localPanel, "Q 版重绘强度", 0);
+        localPanel.Children.Add(strength);
         strength.IsEnabled = chibi.IsChecked == true;
         chibi.Checked += (_, __) => strength.IsEnabled = true;
         chibi.Unchecked += (_, __) => strength.IsEnabled = false;
-        panel.Children.Add(reference);
-        Label(panel, "参考图约束强度", 0);
-        panel.Children.Add(referenceStrength);
+        localPanel.Children.Add(reference);
+        Label(localPanel, "参考图约束强度", 0);
+        localPanel.Children.Add(referenceStrength);
         var installReference = new Button { Content = "安装参考图组件（约 2.6 GB）", Margin = new Thickness(0, 6, 0, 8) };
         installReference.Click += (_, __) => InstallReference();
-        panel.Children.Add(installReference);
-        panel.Children.Add(background);
-        panel.Children.Add(new TextBlock
+        localPanel.Children.Add(installReference);
+
+        localPanel.Children.Add(new TextBlock
         {
             Text = "低强度更接近原图，但 Q 版变化较小。重绘无法保证角色完全一致；已有 Q 版图建议关闭重绘。",
             Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.DimGray, FontSize = 12
         });
-        var process = new Button { Content = "重新智能识别", Height = 30, Margin = new Thickness(0, 8, 0, 16) };
-        process.Click += (_, __) => Generate();
-        panel.Children.Add(process);
+        panel.Children.Add(localPanel);
+        panel.Children.Add(background);
+        provider.SelectionChanged += (_, __) =>
+        {
+            gptPanel.Visibility = GptMode ? Visibility.Visible : Visibility.Collapsed;
+            localPanel.Visibility = GptMode ? Visibility.Collapsed : Visibility.Visible;
+            generateButton.Content = GptMode ? "GPT 生成（上传图片并计费）" : "重新智能识别";
+            status.Text = GptMode ? "填写 Key、选择图片后，点击 GPT 生成。选择图片不会自动上传。" : "已切换到本地处理。";
+        };
+        generateButton.Click += (_, __) => Generate();
+        panel.Children.Add(generateButton);
         panel.Children.Add(eyes);
         var positions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         var left = new Button { Content = "点选画面左眼", Padding = new Thickness(6) };
@@ -199,18 +240,44 @@ internal sealed class SkinEditor : Window
         {
             source = ImportImage.Read(path);
             name.Text = Path.GetFileNameWithoutExtension(path);
-            Generate();
+            if (GptMode)
+            {
+                result = null; save.IsEnabled = false; showCompletion.IsEnabled = false;
+                preview.Skin = new PetSkin(name.Text, source, new Point(), new Point(), 0, 0x556688);
+                preview.Visibility = Visibility.Visible;
+                status.Text = "图片已就绪，尚未上传。点击 GPT 生成开始。";
+            }
+            else Generate();
         }
         catch (Exception ex) { status.Text = "读取失败，请换一张图片。" + ex.Message; }
     }
 
+    private void ReadGptSettings()
+    {
+        gptSettings.Key = apiKey.Password.Trim();
+        gptSettings.Model = GptSettings.Models[Math.Max(0, gptModel.SelectedIndex)];
+        gptSettings.Quality = gptQuality.SelectedIndex == 0 ? "low" : gptQuality.SelectedIndex == 2 ? "high" : "medium";
+        gptSettings.Remember = rememberKey.IsChecked == true;
+    }
+
     private void Generate()
     {
-        if (source == null || busy) return;
+        if (busy) return;
+        if (source == null) { status.Text = "请先选择角色图片。"; return; }
+        if (GptMode)
+        {
+            ReadGptSettings();
+            if (string.IsNullOrEmpty(gptSettings.Key)) { status.Text = "请先填写 OpenAI API Key。"; return; }
+            foreach (char character in gptSettings.Key)
+                if (character > 127 || char.IsWhiteSpace(character)) { status.Text = "API Key 包含无效字符，请检查输入。"; return; }
+            try { gptSettings.Save(); } catch (Exception) { status.Text = "无法保存 GPT 设置，本次未发送请求。"; return; }
+        }
         busy = true;
+        generateButton.IsEnabled = false;
+        provider.IsEnabled = false;
         save.IsEnabled = false;
         showCompletion.IsEnabled = false;
-        status.Text = "正在启动本地重绘与识别，请稍候…";
+        status.Text = GptMode ? "正在准备 GPT 请求，请稍候…" : "正在启动本地重绘与识别，请稍候…";
         result = null;
         preview.Visibility = Visibility.Hidden;
         bool remove = background.IsChecked == true;
@@ -218,11 +285,11 @@ internal sealed class SkinEditor : Window
         {
             string mode = completion.SelectedIndex == 1 ? "half" : completion.SelectedIndex == 2 ? "portrait" : "none";
             job = new AiImport(source, remove, chibi.IsChecked == true, strength.Value, mode,
-                reference.IsChecked == true && (chibi.IsChecked == true || mode != "none"), referenceStrength.Value, details.Text);
+                reference.IsChecked == true && (chibi.IsChecked == true || mode != "none"), referenceStrength.Value, details.Text, GptMode ? gptSettings : null);
         }
         catch (Exception ex)
         {
-            busy = false;
+            busy = false; generateButton.IsEnabled = true; provider.IsEnabled = true;
             status.Text = "启动识别失败。" + ex.Message;
         }
     }
@@ -243,6 +310,7 @@ internal sealed class SkinEditor : Window
             preview.Visibility = Visibility.Visible;
             status.Text = result.EyesFound ? "AI 已定位双眼。移动鼠标查看原虹膜跟随效果。" :
                 "主体已处理。未可靠识别双眼，可点选两只眼睛后开启鼠标跟随。";
+            if (!string.IsNullOrEmpty(result.Notice)) status.Text += " " + result.Notice;
             Refresh();
         }
         catch (Exception ex)
@@ -254,7 +322,7 @@ internal sealed class SkinEditor : Window
         updating = false;
         job.Dispose();
         job = null;
-        busy = false;
+        busy = false; generateButton.IsEnabled = true; provider.IsEnabled = true;
         save.IsEnabled = result != null;
         showCompletion.IsEnabled = result != null && result.CompletedImage != null;
     }
