@@ -56,5 +56,5 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
     root = args.directory.resolve()
-    for spec in json.loads(args.manifest.read_text(encoding="utf-8")).values():
+    for spec in json.loads(args.manifest.read_text(encoding="utf-8-sig")).values():
         download(spec, root)
