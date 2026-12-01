@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Globalization;
@@ -12,7 +12,7 @@ internal sealed class AiImport : IDisposable
     private readonly Process process;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
 
-    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.65)
+    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.30)
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string python = Path.Combine(root, "ai-runtime", "Scripts", "python.exe");
