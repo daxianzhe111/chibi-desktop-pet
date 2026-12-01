@@ -121,6 +121,7 @@ internal sealed class ImportResult
 {
     public BitmapSource Image;
     public BitmapSource CompletedImage;
+    public string Notice;
     public Point Left;
     public Point Right;
     public double Radius;
