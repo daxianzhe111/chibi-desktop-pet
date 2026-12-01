@@ -16,7 +16,7 @@ $sources = Get-ChildItem -LiteralPath (Join-Path $root 'src') -File -Filter '*.c
     Select-Object -ExpandProperty FullName
 $options = @('/nologo', '/codepage:65001', '/target:winexe', '/optimize+',
     "/out:$dist\ChibiDesktopPet.exe", '/reference:System.Xaml.dll',
-    '/reference:System.Core.dll', '/reference:System.Xml.Linq.dll',
+    '/reference:System.Security.dll', '/reference:System.Core.dll', '/reference:System.Xml.Linq.dll',
     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll')
 & $compiler @options @references @sources
 if ($LASTEXITCODE) { throw 'Compilation failed.' }
@@ -25,3 +25,5 @@ Copy-Item -LiteralPath (Join-Path $root 'src\pet_chibi.py') -Destination $dist
 Write-Host "Built $dist\ChibiDesktopPet.exe"
 
 Copy-Item -LiteralPath (Join-Path $root 'src\setup_reference.py') -Destination $dist
+
+Copy-Item -LiteralPath (Join-Path $root 'src\pet_gpt.py') -Destination $dist
