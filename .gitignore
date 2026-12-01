@@ -20,3 +20,7 @@ skins/
 *.lnk
 Thumbs.db
 Desktop.ini
+
+# Local paid image results and private settings
+generated/
+gpt-settings.xml
