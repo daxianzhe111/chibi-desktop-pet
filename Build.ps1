@@ -23,3 +23,5 @@ if ($LASTEXITCODE) { throw 'Compilation failed.' }
 Copy-Item -LiteralPath (Join-Path $root 'src\pet_ai.py') -Destination $dist
 Copy-Item -LiteralPath (Join-Path $root 'src\pet_chibi.py') -Destination $dist
 Write-Host "Built $dist\ChibiDesktopPet.exe"
+
+Copy-Item -LiteralPath (Join-Path $root 'src\setup_reference.py') -Destination $dist
