@@ -64,9 +64,9 @@ def render_chibi(image, strength, progress):
     fitted = ImageOps.contain(white.convert("RGB"), (560, 576), Image.Resampling.LANCZOS)
     canvas.paste(fitted, ((640-fitted.width)//2, (640-fitted.height)//2))
     prompt = (
-        "chibi, chibi, super deformed, oversized cute head, tiny body, short limbs, "
+        "chibi anime character, cute head, small body, "
         "full body, solo character, wholesome, fully clothed, big expressive anime eyes, "
-        "clean anime lineart, soft cel shading, detailed costume, front view, centered, "
+        "clean anime lineart, soft cel shading, detailed costume, "
         "feet visible, plain white background, high quality character sticker"
     )
     hint = hair_hint(image)
@@ -78,7 +78,7 @@ def render_chibi(image, strength, progress):
         "cropped feet, text, watermark, scenery, blurry, low quality"
     )
     steps = 36
-    strength = max(0.4, min(0.85, strength))
+    strength = max(0.15, min(0.85, strength))
     effective_steps = max(1, int(steps * strength))
 
     def on_step(pipe, step, timestep, callback_kwargs):
@@ -88,7 +88,7 @@ def render_chibi(image, strength, progress):
     with torch.inference_mode():
         result = pipeline(
             prompt=prompt, negative_prompt=negative, image=canvas,
-            strength=strength, guidance_scale=9.5, num_inference_steps=steps,
+            strength=strength, guidance_scale=6.0, num_inference_steps=steps,
             generator=torch.Generator(device="cuda").manual_seed(secrets.randbits(31)),
             callback_on_step_end=on_step)
     if result.nsfw_content_detected and result.nsfw_content_detected[0]:
