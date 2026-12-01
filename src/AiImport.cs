@@ -12,7 +12,7 @@ internal sealed class AiImport : IDisposable
     private readonly Process process;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
 
-    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.30, string completion = "none", bool reference = false, double referenceStrength = 0.65, string details = "")
+    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.30, string completion = "none", bool reference = false, double referenceStrength = 0.65, string details = "", GptSettings gpt = null)
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string python = Path.Combine(root, "ai-runtime", "Scripts", "python.exe");
@@ -36,12 +36,21 @@ internal sealed class AiImport : IDisposable
                     " --complete " + (completion == "half" ? "half" : completion == "portrait" ? "portrait" : "none") +
                     (reference ? " --reference" : "") +
                     " --reference-strength " + referenceStrength.ToString(CultureInfo.InvariantCulture) +
-                    " --details-b64 " + Quote(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(details ?? ""))),
+                    " --details-b64 " + Quote(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(details ?? ""))) +
+                    (gpt == null ? "" : " --provider gpt --gpt-model " + gpt.Model + " --gpt-quality " + gpt.Quality),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = root
             }
         };
+        if (gpt != null)
+        {
+            if (Array.IndexOf(GptSettings.Models, gpt.Model) < 0 ||
+                !(gpt.Quality == "low" || gpt.Quality == "medium" || gpt.Quality == "high"))
+                throw new ArgumentException("无效的 GPT 模型或画质设置。");
+            process.StartInfo.EnvironmentVariables["PET_OPENAI_API_KEY"] = gpt.Key;
+            process.StartInfo.EnvironmentVariables["PET_OPENAI_SAFETY_ID"] = gpt.SafetyId;
+        }
         try { process.Start(); }
         catch { Dispose(); throw; }
     }
@@ -76,13 +85,16 @@ internal sealed class AiImport : IDisposable
             string error = Path.Combine(folder, "error.txt");
             string detail = File.Exists(error) ? File.ReadAllText(error) : "请检查本地模型文件是否完整。";
             if (detail.Length > 700) detail = detail.Substring(detail.Length - 700);
-            throw new InvalidOperationException("本地 AI 识别失败。" + detail);
+            string generatedPath = Path.Combine(folder, "generated-path.txt");
+            if (File.Exists(generatedPath)) detail += "\nGPT 原始结果已保存在：" + File.ReadAllText(generatedPath);
+            throw new InvalidOperationException("处理失败。" + detail);
         }
         var root = XElement.Load(metadata);
         var image = ImportImage.Read(Path.Combine(folder, "character.png"), false);
         var result = new ImportResult
         {
             Image = image,
+            Notice = File.Exists(Path.Combine(folder, "warnings.txt")) ? File.ReadAllText(Path.Combine(folder, "warnings.txt")) : null,
             CompletedImage = File.Exists(Path.Combine(folder, "completed.png")) ? ImportImage.Read(Path.Combine(folder, "completed.png"), false) : null,
             EyesFound = (bool)root.Element("found"),
             Left = new Point(image.PixelWidth * 0.4, image.PixelHeight * 0.4),
