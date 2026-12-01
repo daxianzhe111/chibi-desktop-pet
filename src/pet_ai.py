@@ -1,5 +1,6 @@
 """Local anime segmentation and eye detection for the desktop pet."""
 import argparse
+import base64
 from contextlib import redirect_stdout, redirect_stderr
 import json
 from pathlib import Path
@@ -124,7 +125,7 @@ def iris_region(image, box):
     return [x + w*0.5, y + h*0.57, w*0.27, h*0.36]
 
 
-def process(input_path, output, remove, chibi=False, strength=0.30):
+def process(input_path, output, remove, chibi=False, strength=0.30, completion="none", reference=False, reference_strength=0.65, details=""):
     output.mkdir(parents=True, exist_ok=True)
     def progress(message):
         (output / "progress.txt").write_text(message, encoding="utf-8")
@@ -132,7 +133,7 @@ def process(input_path, output, remove, chibi=False, strength=0.30):
     progress("正在读取图片…")
     image = ImageOps.exif_transpose(Image.open(input_path)).convert("RGBA")
     image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
-    if chibi:
+    if chibi or completion != "none":
         progress("正在提取原图中的主体人物…")
         original = np.array(image)
         opacity = original[:, :, 3:4].astype(np.float32) / 255
@@ -146,7 +147,7 @@ def process(input_path, output, remove, chibi=False, strength=0.30):
         prepared = np.dstack((rgb, np.uint8(opacity[:, :, 0] * 255)))
         prepared = prepared[ys.min():ys.max()+1, xs.min():xs.max()+1]
         from pet_chibi import render_chibi
-        image = render_chibi(Image.fromarray(prepared), strength, progress)
+        image = render_chibi(Image.fromarray(prepared), strength, progress, completion, reference, reference_strength, details, output, redraw=chibi)
         image.save(output / "chibi.png")
     progress("正在抠出人物并细化透明边缘…")
     rgba = np.array(image)
@@ -194,12 +195,19 @@ if __name__ == "__main__":
     parser.add_argument("--keep-background", action="store_true")
     parser.add_argument("--chibi", action="store_true")
     parser.add_argument("--strength", type=float, default=0.30)
+    parser.add_argument("--complete", choices=["none", "half", "portrait"], default="none")
+    parser.add_argument("--reference", action="store_true")
+    parser.add_argument("--reference-strength", type=float, default=0.65)
+    parser.add_argument("--details", default="")
+    parser.add_argument("--details-b64", default="")
     args = parser.parse_args()
+    if args.details_b64:
+        args.details = base64.b64decode(args.details_b64, validate=True).decode("utf-8")
     try:
         args.output.mkdir(parents=True, exist_ok=True)
         with (args.output / "engine.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log):
-                process(args.input, args.output, not args.keep_background, args.chibi, args.strength)
+                process(args.input, args.output, not args.keep_background, args.chibi, args.strength, args.complete, args.reference, args.reference_strength, args.details)
     except Exception:
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
