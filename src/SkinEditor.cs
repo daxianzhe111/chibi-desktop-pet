@@ -17,12 +17,18 @@ internal sealed class SkinEditor : Window
         Margin = new Thickness(0, 0, 0, 8) };
     private readonly Slider strength = new Slider { Minimum = 0.15, Maximum = 0.85, Value = 0.30,
         TickFrequency = 0.05, ToolTip = "较低时更接近原图，较高时重绘变化更大。" };
+    private readonly ComboBox completion = new ComboBox { SelectedIndex = 0, Margin = new Thickness(0, 0, 0, 8) };
+    private readonly CheckBox reference = new CheckBox { Content = "参考原角色（需安装参考图组件）", IsChecked = true };
+    private readonly Slider referenceStrength = new Slider { Minimum = 0.1, Maximum = 1.0, Value = 0.65,
+        ToolTip = "越大越强调原图特征；过大可能限制 Q 版变化。" };
+    private readonly TextBox details = new TextBox { MaxLength = 300, ToolTip = "可填英文服装描述，例如 blue dress, black shoes；只用于推测缺失部分和重绘。" };
     private readonly CheckBox eyes = new CheckBox { Content = "眼睛跟随鼠标与眨眼", IsChecked = true };
     private readonly Slider radius = new Slider { Minimum = 1, Maximum = 70, Value = 15 };
     private readonly TextBlock status = new TextBlock { Text = "选择或拖入一张角色图片开始。", TextWrapping = TextWrapping.Wrap };
     private readonly PetSprite preview = new PetSprite();
     private readonly Border stage;
     private readonly Button save = new Button { Content = "保存并使用", Height = 38, IsEnabled = false };
+    private readonly Button showCompletion = new Button { Content = "查看第一步补全结果", IsEnabled = false, Margin = new Thickness(0, 8, 0, 0) };
     private readonly DispatcherTimer timer;
     private BitmapSource source;
     private ImportResult result;
@@ -52,7 +58,7 @@ internal sealed class SkinEditor : Window
         heading.Children.Add(new TextBlock { Text = "把喜欢的角色带到桌面", FontSize = 23, FontWeight = FontWeights.SemiBold });
         heading.Children.Add(new TextBlock
         {
-            Text = "默认保留原角色，只抠图并定位双眼；需要改变画风时，可手动开启 Q 版重绘。",
+            Text = "先选择是否补全身体，再决定是否转换 Q 版。补全阶段保护已有区域；缺失服装只能推测。",
             Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap
         });
         Grid.SetColumnSpan(heading, 2);
@@ -81,12 +87,26 @@ internal sealed class SkinEditor : Window
         panel.Children.Add(choose);
         Label(panel, "皮肤名称", 16);
         panel.Children.Add(name);
+        Label(panel, "第一步：人物补全（实验）", 8);
+        completion.Items.Add("完整人物：不补全");
+        completion.Items.Add("半身人物：补全下半身");
+        completion.Items.Add("只有头像：补全身体");
+        panel.Children.Add(completion);
+        Label(panel, "缺失服装描述（选填，英文）", 0);
+        panel.Children.Add(details);
+        Label(panel, "第二步：Q 版转换（可选）", 8);
         panel.Children.Add(chibi);
         Label(panel, "Q 版重绘强度", 0);
         panel.Children.Add(strength);
         strength.IsEnabled = chibi.IsChecked == true;
         chibi.Checked += (_, __) => strength.IsEnabled = true;
         chibi.Unchecked += (_, __) => strength.IsEnabled = false;
+        panel.Children.Add(reference);
+        Label(panel, "参考图约束强度", 0);
+        panel.Children.Add(referenceStrength);
+        var installReference = new Button { Content = "安装参考图组件（约 2.6 GB）", Margin = new Thickness(0, 6, 0, 8) };
+        installReference.Click += (_, __) => InstallReference();
+        panel.Children.Add(installReference);
         panel.Children.Add(background);
         panel.Children.Add(new TextBlock
         {
@@ -114,6 +134,14 @@ internal sealed class SkinEditor : Window
             Margin = new Thickness(0, 6, 0, 14)
         });
         panel.Children.Add(status);
+        panel.Children.Add(showCompletion);
+        showCompletion.Click += (_, __) =>
+        {
+            if (result == null || result.CompletedImage == null) return;
+            new Window { Title = "补全结果（转 Q 版前）", Width = 600, Height = 680, Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new Image { Source = result.CompletedImage, Stretch = Stretch.Uniform } }.Show();
+        };
         save.Margin = new Thickness(0, 18, 0, 0);
         save.Click += (_, __) => SaveSkin();
         panel.Children.Add(save);
@@ -142,6 +170,23 @@ internal sealed class SkinEditor : Window
         Closed += (_, __) => { timer.Stop(); if (job != null) job.Dispose(); };
     }
 
+    private void InstallReference()
+    {
+        if (busy) { status.Text = "请先等待当前生成完成，再安装参考图组件。"; return; }
+        try
+        {
+            string root = AppDomain.CurrentDomain.BaseDirectory;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = Path.Combine(root, "ai-runtime", "Scripts", "python.exe"),
+                Arguments = "\"" + Path.Combine(root, "setup_reference.py") + "\"",
+                WorkingDirectory = root, UseShellExecute = true
+            });
+            status.Text = "下载窗口已打开。完成后点击“重新智能识别”；下载失败可重新点击继续。";
+        }
+        catch (Exception ex) { status.Text = "无法启动安装：" + ex.Message; }
+    }
+
     private static void Label(Panel panel, string text, double top)
     {
         panel.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, top, 0, 5) });
@@ -164,13 +209,16 @@ internal sealed class SkinEditor : Window
         if (source == null || busy) return;
         busy = true;
         save.IsEnabled = false;
+        showCompletion.IsEnabled = false;
         status.Text = "正在启动本地重绘与识别，请稍候…";
         result = null;
         preview.Visibility = Visibility.Hidden;
         bool remove = background.IsChecked == true;
         try
         {
-            job = new AiImport(source, remove, chibi.IsChecked == true, strength.Value);
+            string mode = completion.SelectedIndex == 1 ? "half" : completion.SelectedIndex == 2 ? "portrait" : "none";
+            job = new AiImport(source, remove, chibi.IsChecked == true, strength.Value, mode,
+                reference.IsChecked == true && (chibi.IsChecked == true || mode != "none"), referenceStrength.Value, details.Text);
         }
         catch (Exception ex)
         {
@@ -208,6 +256,7 @@ internal sealed class SkinEditor : Window
         job = null;
         busy = false;
         save.IsEnabled = result != null;
+        showCompletion.IsEnabled = result != null && result.CompletedImage != null;
     }
 
     private void BeginPick(int eye)
