@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,9 +13,9 @@ internal sealed class SkinEditor : Window
     private readonly Action<PetSkin> apply;
     private readonly TextBox name = new TextBox { Text = "我的皮肤", Margin = new Thickness(0, 6, 0, 12) };
     private readonly CheckBox background = new CheckBox { Content = "AI 识别主体并去背景", IsChecked = true };
-    private readonly CheckBox chibi = new CheckBox { Content = "先转成 Q 版动漫形象", IsChecked = true,
+    private readonly CheckBox chibi = new CheckBox { Content = "启用 Q 版重绘（会改变角色细节）", IsChecked = false,
         Margin = new Thickness(0, 0, 0, 8) };
-    private readonly Slider strength = new Slider { Minimum = 0.4, Maximum = 0.85, Value = 0.65,
+    private readonly Slider strength = new Slider { Minimum = 0.15, Maximum = 0.85, Value = 0.30,
         TickFrequency = 0.05, ToolTip = "较低时更接近原图，较高时重绘变化更大。" };
     private readonly CheckBox eyes = new CheckBox { Content = "眼睛跟随鼠标与眨眼", IsChecked = true };
     private readonly Slider radius = new Slider { Minimum = 1, Maximum = 70, Value = 15 };
@@ -52,7 +52,7 @@ internal sealed class SkinEditor : Window
         heading.Children.Add(new TextBlock { Text = "把喜欢的角色带到桌面", FontSize = 23, FontWeight = FontWeights.SemiBold });
         heading.Children.Add(new TextBlock
         {
-            Text = "导入图片，在本机重绘为 Q 版动漫，再自动抠出人物并定位双眼。",
+            Text = "默认保留原角色，只抠图并定位双眼；需要改变画风时，可手动开启 Q 版重绘。",
             Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap
         });
         Grid.SetColumnSpan(heading, 2);
@@ -84,10 +84,13 @@ internal sealed class SkinEditor : Window
         panel.Children.Add(chibi);
         Label(panel, "Q 版重绘强度", 0);
         panel.Children.Add(strength);
+        strength.IsEnabled = chibi.IsChecked == true;
+        chibi.Checked += (_, __) => strength.IsEnabled = true;
+        chibi.Unchecked += (_, __) => strength.IsEnabled = false;
         panel.Children.Add(background);
         panel.Children.Add(new TextBlock
         {
-            Text = "本机显卡生成，首次载入模型会稍慢。较高重绘强度会带来更明显的造型变化。",
+            Text = "低强度更接近原图，但 Q 版变化较小。重绘无法保证角色完全一致；已有 Q 版图建议关闭重绘。",
             Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.DimGray, FontSize = 12
         });
