@@ -3,6 +3,7 @@ import argparse
 import base64
 from contextlib import redirect_stdout, redirect_stderr
 import json
+import uuid
 from pathlib import Path
 import sys
 import traceback
@@ -125,7 +126,7 @@ def iris_region(image, box):
     return [x + w*0.5, y + h*0.57, w*0.27, h*0.36]
 
 
-def process(input_path, output, remove, chibi=False, strength=0.30, completion="none", reference=False, reference_strength=0.65, details=""):
+def process(input_path, output, remove, chibi=False, strength=0.30, completion="none", reference=False, reference_strength=0.65, details="", provider="local", gpt_model="gpt-image-2.5-sunburst", gpt_quality="medium"):
     output.mkdir(parents=True, exist_ok=True)
     def progress(message):
         (output / "progress.txt").write_text(message, encoding="utf-8")
@@ -133,7 +134,17 @@ def process(input_path, output, remove, chibi=False, strength=0.30, completion="
     progress("正在读取图片…")
     image = ImageOps.exif_transpose(Image.open(input_path)).convert("RGBA")
     image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
-    if chibi or completion != "none":
+    gpt_generated = provider == "gpt"
+    if gpt_generated:
+        from pet_gpt import render_gpt
+        image = render_gpt(image, progress, gpt_model, gpt_quality, completion, details)
+        # Preserve the paid result even if later local processing fails or is cancelled.
+        archive = ROOT / "generated"
+        archive.mkdir(exist_ok=True)
+        generated_path = archive / ("gpt-" + uuid.uuid4().hex + ".png")
+        image.save(generated_path)
+        (output / "generated-path.txt").write_text(str(generated_path), encoding="utf-8")
+    elif chibi or completion != "none":
         progress("正在提取原图中的主体人物…")
         original = np.array(image)
         opacity = original[:, :, 3:4].astype(np.float32) / 255
@@ -156,7 +167,14 @@ def process(input_path, output, remove, chibi=False, strength=0.30, completion="
            255 * (1-original_alpha[:, :, None])).astype(np.uint8)
     # Already-transparent assets retain their supplied cutout.
     if remove and (original_alpha < 0.05).mean() < 0.02:
-        alpha = segment(rgb) * original_alpha
+        if gpt_generated:
+            try:
+                alpha = segment(rgb) * original_alpha
+            except Exception:
+                alpha = original_alpha
+                (output / "warnings.txt").write_text("GPT 图像已生成；本地抠图不可用，保留生成图片。", encoding="utf-8")
+        else:
+            alpha = segment(rgb) * original_alpha
     else:
         alpha = original_alpha
     foreground = alpha > 0.12
@@ -170,7 +188,13 @@ def process(input_path, output, remove, chibi=False, strength=0.30, completion="
     eye_rgb = (cropped[:, :, :3] * (cropped[:, :, 3:4]/255) +
                255 * (1-cropped[:, :, 3:4]/255)).astype(np.uint8)
     progress("正在识别双眼与虹膜位置…")
-    detected = detect_eyes(eye_rgb)
+    try:
+        detected = detect_eyes(eye_rgb)
+    except Exception:
+        if not gpt_generated:
+            raise
+        detected = []
+        (output / "warnings.txt").write_text("GPT 图像已生成；本地眼睛识别不可用，请手动点选双眼。", encoding="utf-8")
     root = ET.Element("result")
     ET.SubElement(root, "cropX").text = str(left)
     ET.SubElement(root, "cropY").text = str(top)
@@ -200,6 +224,9 @@ if __name__ == "__main__":
     parser.add_argument("--reference-strength", type=float, default=0.65)
     parser.add_argument("--details", default="")
     parser.add_argument("--details-b64", default="")
+    parser.add_argument("--provider", choices=["local", "gpt"], default="local")
+    parser.add_argument("--gpt-model", choices=["gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-1.5"], default="gpt-image-2.5-sunburst")
+    parser.add_argument("--gpt-quality", choices=["low", "medium", "high"], default="medium")
     args = parser.parse_args()
     if args.details_b64:
         args.details = base64.b64decode(args.details_b64, validate=True).decode("utf-8")
@@ -207,7 +234,7 @@ if __name__ == "__main__":
         args.output.mkdir(parents=True, exist_ok=True)
         with (args.output / "engine.log").open("w", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log):
-                process(args.input, args.output, not args.keep_background, args.chibi, args.strength, args.complete, args.reference, args.reference_strength, args.details)
+                process(args.input, args.output, not args.keep_background, args.chibi, args.strength, args.complete, args.reference, args.reference_strength, args.details, args.provider, args.gpt_model, args.gpt_quality)
     except Exception:
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
