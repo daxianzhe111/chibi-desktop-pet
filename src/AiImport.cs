@@ -12,7 +12,7 @@ internal sealed class AiImport : IDisposable
     private readonly Process process;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
 
-    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.30)
+    public AiImport(BitmapSource source, bool remove, bool chibi = false, double strength = 0.30, string completion = "none", bool reference = false, double referenceStrength = 0.65, string details = "")
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string python = Path.Combine(root, "ai-runtime", "Scripts", "python.exe");
@@ -32,7 +32,11 @@ internal sealed class AiImport : IDisposable
                 FileName = python,
                 Arguments = Quote(script) + " " + Quote(input) + " " + Quote(folder) +
                     (remove ? "" : " --keep-background") + (chibi ? " --chibi" : "") +
-                    " --strength " + strength.ToString(CultureInfo.InvariantCulture),
+                    " --strength " + strength.ToString(CultureInfo.InvariantCulture) +
+                    " --complete " + (completion == "half" ? "half" : completion == "portrait" ? "portrait" : "none") +
+                    (reference ? " --reference" : "") +
+                    " --reference-strength " + referenceStrength.ToString(CultureInfo.InvariantCulture) +
+                    " --details-b64 " + Quote(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(details ?? ""))),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = root
@@ -48,7 +52,7 @@ internal sealed class AiImport : IDisposable
     {
         get
         {
-            if (elapsed.Elapsed.TotalSeconds > 600)
+            if (elapsed.Elapsed.TotalSeconds > 1200)
                 throw new InvalidOperationException("本地识别超时，请重试或使用分辨率较小的图片。");
             return process.HasExited;
         }
@@ -79,6 +83,7 @@ internal sealed class AiImport : IDisposable
         var result = new ImportResult
         {
             Image = image,
+            CompletedImage = File.Exists(Path.Combine(folder, "completed.png")) ? ImportImage.Read(Path.Combine(folder, "completed.png"), false) : null,
             EyesFound = (bool)root.Element("found"),
             Left = new Point(image.PixelWidth * 0.4, image.PixelHeight * 0.4),
             Right = new Point(image.PixelWidth * 0.6, image.PixelHeight * 0.4),
